@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Painel de investimentos</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b5d63'/%3E%3Cpath d='M6 22l7-8 5 4 8-10' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <header class="topo">
+      <h1>Painel de investimentos</h1>
+      <div class="busca">
+        <input id="busca" type="search" placeholder="Buscar ação, moeda ou cripto" autocomplete="off"
+          role="combobox" aria-label="Buscar ativo" aria-expanded="false" aria-controls="resultados" aria-autocomplete="list" />
+        <ul id="resultados" role="listbox" aria-label="Resultados" hidden></ul>
+      </div>
+    </header>
+
+    <main>
+      <section id="resumo" class="resumo" aria-label="Resumo do momento"></section>
+
+      <div class="colunas">
+        <section class="grafico" aria-labelledby="ativo-nome">
+          <div class="ativo">
+            <div>
+              <h2 id="ativo-nome">Carregando…</h2>
+              <p class="preco"><strong id="ativo-valor"></strong> <span id="ativo-variacao"></span></p>
+              <p id="ativo-nota" class="nota"></p>
+            </div>
+            <div class="acoes">
+              <button id="explicar" type="button">O que é isso?</button>
+              <button id="favoritar" type="button" aria-pressed="false">Favoritar</button>
+            </div>
+          </div>
+          <div id="periodos" class="periodos" role="group" aria-label="Período do gráfico"></div>
+          <div class="tela">
+            <div id="grafico"></div>
+            <p id="grafico-aviso" role="status" hidden></p>
+          </div>
+          <p id="grafico-resumo" class="nota"></p>
+          <details id="tabela">
+            <summary>Ver os dados em tabela</summary>
+            <div class="rolagem">
+              <table>
+                <thead><tr><th scope="col">Data</th><th scope="col">Valor</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+
+        <section aria-labelledby="t-favoritos">
+          <h2 id="t-favoritos">Favoritos</h2>
+          <div id="favoritos"></div>
+        </section>
+
+        <section aria-labelledby="t-noticias">
+          <h2 id="t-noticias">Últimas notícias</h2>
+          <div id="noticias"></div>
+        </section>
+
+        <section aria-labelledby="t-mercado">
+          <h2 id="t-mercado">Altas e baixas</h2>
+          <p class="nota">Entre as 100 ações mais negociadas do último pregão</p>
+          <div id="mercado"></div>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <p id="atualizado" role="status"></p>
+      <p>
+        Cotações: brapi.dev, AwesomeAPI, CoinGecko e Banco Central. As da B3 podem ter atraso.
+        Conteúdo informativo, sem recomendação de compra ou venda.
+      </p>
+    </footer>
+    <button id="abrir-ia" type="button" aria-expanded="false" aria-controls="ia">Tirar dúvida</button>
+    <aside id="ia" aria-labelledby="t-ia" hidden>
+      <header>
+        <h2 id="t-ia">Tirar dúvida</h2>
+        <button id="limpar-ia" type="button" hidden>Limpar</button>
+        <button id="fechar-ia" type="button">Fechar</button>
+      </header>
+      <div id="conversa" role="log" aria-label="Conversa"></div>
+      <form id="form-ia">
+        <textarea id="pergunta" rows="1" maxlength="1000" placeholder="Pergunte sobre o painel" aria-label="Sua pergunta"></textarea>
+        <button id="enviar-ia" type="submit">Enviar</button>
+      </form>
+      <p class="nota">A IA roda neste computador e pode errar. Confira antes de decidir.</p>
+    </aside>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
