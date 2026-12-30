@@ -15,22 +15,62 @@ const OLLAMA = 'http://127.0.0.1:11434'
 // Em ordem de preferência. OLLAMA_MODELO no .env passa na frente.
 // Nos testes, o qwen3.5:4b trocou números entre empresas; ele fica só como reserva.
 const PREFERIDOS = ['gpt-oss:20b', 'qwen3.5:4b']
+const LEVE = 'qwen3.5:4b'
 const CONTEXTO = 12288
 const FUSO = 'America/Sao_Paulo'
 
-export async function estadoIa(): Promise<EstadoIa> {
-  let nomes: string[]
+interface Modelo {
+  name: string
+  capabilities?: string[]
+}
+
+async function modelosInstalados(): Promise<Modelo[] | null> {
   try {
     const r = await fetch(`${OLLAMA}/api/tags`, { signal: AbortSignal.timeout(3000) })
-    nomes = ((await r.json()) as { models: { name: string }[] }).models.map((m) => m.name)
+    const { models } = (await r.json()) as { models: Modelo[] }
+    // Modelos de busca (embeddings) não conversam. Versões antigas do Ollama não informam as capacidades.
+    return models.filter((m) => (m.capabilities ? m.capabilities.includes('completion') : !/embed/i.test(m.name)))
   } catch {
-    return { pronta: false, aviso: 'A IA está desligada. Abra o Ollama neste computador e tente de novo.' }
+    return null
   }
-  const pedido = process.env.OLLAMA_MODELO?.trim()
-  const modelo = (pedido ? [pedido] : PREFERIDOS).find((m) => nomes.includes(m))
-  return modelo
-    ? { pronta: true, modelo }
-    : { pronta: false, aviso: `Baixe um modelo para usar a IA: ollama pull ${pedido ?? PREFERIDOS[0]}` }
+}
+
+function escolher(instalados: Modelo[], pedido?: string | null): Modelo | undefined {
+  const ordem = [pedido, process.env.OLLAMA_MODELO?.trim(), ...PREFERIDOS]
+  for (const nome of ordem) {
+    const achado = nome && instalados.find((m) => m.name === nome)
+    if (achado) return achado
+  }
+  // Nenhum dos conhecidos: qualquer um serve, de preferência não especializado em código.
+  return instalados.find((m) => !/code/i.test(m.name)) ?? instalados[0]
+}
+
+export async function estadoIa(pedido?: string | null): Promise<EstadoIa> {
+  const instalados = await modelosInstalados()
+  if (!instalados) {
+    return {
+      pronta: false,
+      modelos: [],
+      aviso: 'A IA é opcional e usa o Ollama, um programa gratuito. Instale e abra o Ollama neste computador e tente de novo.',
+      link: { nome: 'Baixar o Ollama', link: 'https://ollama.com/download' },
+    }
+  }
+  const modelo = escolher(instalados, pedido)?.name
+  if (!modelo) {
+    return {
+      pronta: false,
+      modelos: [],
+      aviso: `O Ollama está aberto, mas ainda sem modelo. Escolha um e baixe pelo terminal. Um leve para começar: ollama pull ${LEVE}`,
+      link: { nome: 'Ver os modelos disponíveis', link: 'https://ollama.com/search' },
+    }
+  }
+  return { pronta: true, modelo, modelos: instalados.map((m) => m.name).sort() }
+}
+
+/** Modelos que "pensam" antes de responder ficam lentos demais para uma dúvida rápida. */
+function raciocinio(m: Modelo): { think?: boolean | 'low' } {
+  if (m.name.startsWith('gpt-oss')) return { think: 'low' }
+  return m.capabilities?.includes('thinking') ? { think: false } : {}
 }
 
 /** Carrega o modelo na placa quando a pessoa abre a conversa, para a primeira resposta não demorar. */
@@ -94,7 +134,7 @@ async function acoesCitadas(pergunta: string): Promise<string[]> {
   return [...new Set([...codigos, ...porNome.map((e) => e.ticker)])].slice(0, 3)
 }
 
-async function montarDados(p: PedidoIa): Promise<{ dados: string; fontes: FonteIa[] }> {
+async function montarDados(p: PedidoIa): Promise<{ dados: string; empresas: Descrita[] }> {
   const citados = await acoesCitadas(p.mensagens.at(-1)!.texto)
   // Se a pergunta cita outras empresas, o ativo do gráfico sai dos dados: misturar os dois confunde o modelo.
   const doGrafico = /^acao:([A-Z0-9]+)$/.exec(p.ativo)?.[1]
@@ -131,7 +171,7 @@ async function montarDados(p: PedidoIa): Promise<{ dados: string; fontes: FonteI
   ]
   return {
     dados: partes.filter(([, l]) => l.length).map(([t, l]) => `## ${t}\n${l.join('\n')}`).join('\n\n'),
-    fontes: empresas.flatMap((e) => (e.fonte ? [e.fonte] : [])),
+    empresas,
   }
 }
 
@@ -143,18 +183,35 @@ async function diaDoPregao(): Promise<string> {
     : 'data não informada'
 }
 
-async function descreverVarias(tickers: string[]): Promise<{ ticker: string; texto: string; fonte?: FonteIa }[]> {
+interface Descrita {
+  ticker: string
+  nome: string
+  texto: string
+  fonte?: FonteIa
+}
+
+/** Só as fontes das empresas de que a resposta realmente fala. */
+function fontesCitadas(resposta: string, empresas: Descrita[]): FonteIa[] {
+  const ditas = new Set(palavras(resposta))
+  return empresas.flatMap((e) => {
+    const chaves = [e.ticker.toLowerCase(), ...palavras(`${e.nome} ${e.fonte?.nome.replace(/^Wikipédia: |^brapi\.dev$/, '') ?? ''}`)]
+    return e.fonte && chaves.some((c) => ditas.has(c)) ? [e.fonte] : []
+  })
+}
+
+async function descreverVarias(tickers: string[]): Promise<Descrita[]> {
   const nomes = await nomesDasEmpresas().catch(() => [])
   return Promise.all(tickers.map(async (ticker) => {
+    const nome = nomes.find((n) => n.ticker === ticker)?.nome ?? ''
     let e: Empresa | null
     try {
-      e = await descreverEmpresa(ticker, nomes.find((n) => n.ticker === ticker)?.nome ?? '')
+      e = await descreverEmpresa(ticker, nome)
     } catch {
-      return { ticker, texto: 'a descrição não carregou agora. Peça para tentar de novo em um minuto.' }
+      return { ticker, nome, texto: 'a descrição não carregou agora. Peça para tentar de novo em um minuto.' }
     }
     return e
-      ? { ticker, texto: e.descricao, fonte: e.fonte }
-      : { ticker, texto: 'descrição não encontrada. Diga que o painel não tem a descrição desta empresa.' }
+      ? { ticker, nome, texto: e.descricao, fonte: e.fonte }
+      : { ticker, nome, texto: 'descrição não encontrada. Diga que o painel não tem a descrição desta empresa.' }
   }))
 }
 
@@ -208,20 +265,22 @@ async function lerPedido(req: IncomingMessage): Promise<PedidoIa> {
     ativo: String(p?.ativo ?? ''),
     periodo: p?.periodo ?? '1m',
     favoritos: (Array.isArray(p?.favoritos) ? p.favoritos : []).filter((i) => typeof i === 'string').slice(0, 15),
+    modelo: typeof p?.modelo === 'string' ? p.modelo : undefined,
   }
 }
 
 export async function responderIa(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const pedido = await lerPedido(req)
-  const { modelo, aviso } = await estadoIa()
-  if (!modelo) throw new ErroFonte(aviso!, 503)
+  const instalados = await modelosInstalados()
+  const modelo = instalados && escolher(instalados, pedido.modelo)
+  if (!modelo) throw new ErroFonte((await estadoIa()).aviso ?? 'A IA não está disponível', 503)
 
   // Se a pessoa parar ou fechar a página, a placa de vídeo é liberada na hora.
   const parar = new AbortController()
   res.on('close', () => parar.abort())
   const enviar = (parte: ParteIa) => res.write(JSON.stringify(parte) + '\n')
 
-  const { dados, fontes } = await montarDados(pedido)
+  const { dados, empresas } = await montarDados(pedido)
   const sistema = instrucoes(dados)
   try {
     const r = await fetch(`${OLLAMA}/api/chat`, {
@@ -229,9 +288,9 @@ export async function responderIa(req: IncomingMessage, res: ServerResponse): Pr
       signal: parar.signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: modelo,
+        model: modelo.name,
         stream: true,
-        ...(modelo.startsWith('gpt-oss') ? { think: 'low' } : modelo.startsWith('qwen3') ? { think: false } : {}),
+        ...raciocinio(modelo),
         options: { num_ctx: CONTEXTO, num_predict: 900, temperature: 0 },
         messages: [
           { role: 'system', content: sistema },
@@ -239,9 +298,9 @@ export async function responderIa(req: IncomingMessage, res: ServerResponse): Pr
         ],
       }),
     })
-    if (!r.ok || !r.body) throw new ErroFonte(`O Ollama não conseguiu usar o modelo ${modelo}`)
+    if (!r.ok || !r.body) throw new ErroFonte(`O Ollama não conseguiu usar o modelo ${modelo.name}`)
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' })
-    if (fontes.length) enviar({ fontes })
+    let resposta = ''
     let resto = ''
     const decodificar = new TextDecoder()
     for await (const bloco of r.body) {
@@ -252,9 +311,14 @@ export async function responderIa(req: IncomingMessage, res: ServerResponse): Pr
         if (!l.trim()) continue
         const parte = JSON.parse(l) as { message?: { content?: string }; error?: string }
         if (parte.error) throw new ErroFonte('O modelo parou no meio da resposta')
-        if (parte.message?.content) enviar({ texto: parte.message.content })
+        if (parte.message?.content) {
+          resposta += parte.message.content
+          enviar({ texto: parte.message.content })
+        }
       }
     }
+    const fontes = fontesCitadas(resposta, empresas)
+    if (fontes.length) enviar({ fontes })
     enviar({ fim: true })
     res.end()
   } catch (erro) {

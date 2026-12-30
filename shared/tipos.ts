@@ -56,8 +56,12 @@ export interface Noticia {
 export interface EstadoIa {
   pronta: boolean
   modelo?: string
+  /** Modelos de conversa instalados no Ollama desta pessoa */
+  modelos: string[]
   /** O que fazer quando a IA não está disponível. */
   aviso?: string
+  /** Página que ajuda a resolver o aviso */
+  link?: FonteIa
 }
 
 export interface MensagemIa {
@@ -71,6 +75,8 @@ export interface PedidoIa {
   ativo: string
   periodo: Periodo
   favoritos: string[]
+  /** Modelo escolhido pela pessoa; sem ele, o painel escolhe */
+  modelo?: string
 }
 
 export interface FonteIa {

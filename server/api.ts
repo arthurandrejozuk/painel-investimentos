@@ -21,6 +21,9 @@ export async function atenderApi(req: IncomingMessage, res: ServerResponse): Pro
     }
     if (req.method !== 'GET') throw new ErroFonte('Método não permitido', 405)
     switch (url.pathname) {
+      case '/api/painel':
+        responder(200, { painel: true })
+        break
       case '/api/resumo':
         responder(200, await resumo())
         break
@@ -39,7 +42,7 @@ export async function atenderApi(req: IncomingMessage, res: ServerResponse): Pro
         break
       }
       case '/api/ia/estado': {
-        const estado = await estadoIa()
+        const estado = await estadoIa(url.searchParams.get('modelo'))
         if (estado.modelo) aquecerIa(estado.modelo)
         responder(200, estado)
         break

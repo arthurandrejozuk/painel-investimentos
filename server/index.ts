@@ -1,4 +1,5 @@
 // Servidor de produção: entrega a pasta dist/ e a API. Em desenvolvimento, quem faz isso é o Vite.
+import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
@@ -30,5 +31,33 @@ const servidor = createServer(async (req, res) => {
   }
 })
 
-const porta = Number(process.env.PORT) || 3000
-servidor.listen(porta, '127.0.0.1', () => console.log(`Painel em http://localhost:${porta}`))
+const porta = Number(process.env.PORT) || 4587
+const endereco = `http://localhost:${porta}`
+
+function abrirNavegador() {
+  if (!process.argv.includes('--abrir')) return
+  const [comando, ...args] =
+    process.platform === 'win32' ? ['cmd', '/c', 'start', '', endereco]
+    : process.platform === 'darwin' ? ['open', endereco]
+    : ['xdg-open', endereco]
+  // Se não houver como abrir o navegador, o endereço já está escrito no terminal.
+  spawn(comando, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref()
+}
+
+servidor.on('error', async (erro: NodeJS.ErrnoException) => {
+  if (erro.code !== 'EADDRINUSE') throw erro
+  const jaAberto = await fetch(`${endereco}/api/painel`, { signal: AbortSignal.timeout(3000) })
+    .then(async (r) => ((await r.json()) as { painel?: boolean }).painel === true)
+    .catch(() => false)
+  if (jaAberto) {
+    console.log(`O painel já está aberto em ${endereco}`)
+    abrirNavegador()
+  } else {
+    console.error(`Outro programa está usando a porta ${porta}. Feche-o ou defina outra porta em PORT no arquivo .env.`)
+    process.exitCode = 1
+  }
+})
+servidor.listen(porta, '127.0.0.1', () => {
+  console.log(`\nPainel aberto em ${endereco}\nDeixe esta janela aberta enquanto usa. Para desligar, feche a janela.\n`)
+  abrirNavegador()
+})

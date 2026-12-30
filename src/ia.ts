@@ -3,6 +3,7 @@ import { favoritos } from './favoritos.ts'
 import { ativoAtual, nomeAtual, periodoAtual } from './grafico.ts'
 import { $, api, h, textoErro } from './util.ts'
 
+const CHAVE_MODELO = 'painel:modelo'
 const mensagens: MensagemIa[] = []
 let emCurso: AbortController | null = null
 
@@ -12,6 +13,17 @@ const campo = $<HTMLTextAreaElement>('pergunta')
 const botaoAbrir = $('abrir-ia')
 const botaoEnviar = $('enviar-ia')
 const botaoLimpar = $('limpar-ia')
+
+const seletor = $<HTMLSelectElement>('modelo-ia')
+let modelo = lerModelo()
+
+function lerModelo(): string {
+  try {
+    return localStorage.getItem(CHAVE_MODELO) ?? ''
+  } catch {
+    return ''
+  }
+}
 
 /** Mostra **negrito** sem usar HTML vindo do modelo. */
 function escrever(alvo: HTMLElement, texto: string) {
@@ -38,15 +50,19 @@ function mostrarSugestoes() {
 async function conferirEstado(): Promise<boolean> {
   let estado: EstadoIa
   try {
-    estado = await api<EstadoIa>('/api/ia/estado')
+    estado = await api<EstadoIa>(`/api/ia/estado?modelo=${encodeURIComponent(modelo)}`)
   } catch (e) {
-    estado = { pronta: false, aviso: textoErro(e) }
+    estado = { pronta: false, modelos: [], aviso: textoErro(e) }
   }
+  $('escolha-modelo').hidden = !estado.pronta
+  seletor.replaceChildren(...estado.modelos.map((m) => new Option(m, m, false, m === estado.modelo)))
   conversa.querySelector('.ia-desligada')?.remove()
   if (!estado.pronta) {
     conversa.prepend(h('div', { className: 'ia-desligada' },
       h('p', {}, estado.aviso ?? 'A IA não está disponível.'),
-      h('button', { type: 'button', className: 'mais', onclick: () => void conferirEstado() }, 'Tentar de novo')))
+      h('div', { className: 'ia-passos' },
+        estado.link ? h('a', { href: estado.link.link, target: '_blank', rel: 'noopener noreferrer' }, estado.link.nome) : null,
+        h('button', { type: 'button', className: 'mais', onclick: () => void conferirEstado() }, 'Tentar de novo'))))
   }
   return estado.pronta
 }
@@ -70,6 +86,7 @@ function fechar() {
 function ocupado(sim: boolean) {
   botaoEnviar.textContent = sim ? 'Parar' : 'Enviar'
   botaoLimpar.hidden = sim || !mensagens.length
+  seletor.disabled = sim
 }
 
 async function perguntar(texto: string) {
@@ -88,7 +105,7 @@ async function perguntar(texto: string) {
   let fontes: FonteIa[] = []
   let falha = ''
   try {
-    const pedido: PedidoIa = { mensagens, ativo: ativoAtual(), periodo: periodoAtual(), favoritos: favoritos() }
+    const pedido: PedidoIa = { mensagens, ativo: ativoAtual(), periodo: periodoAtual(), favoritos: favoritos(), modelo: modelo || undefined }
     const r = await fetch('/api/ia', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -145,6 +162,15 @@ export function iniciarIa() {
     botaoLimpar.hidden = true
     mostrarSugestoes()
     campo.focus()
+  })
+  seletor.addEventListener('change', () => {
+    modelo = seletor.value
+    try {
+      localStorage.setItem(CHAVE_MODELO, modelo)
+    } catch {
+      // Sem armazenamento, a escolha vale até fechar a página.
+    }
+    void conferirEstado() // Já carrega o modelo escolhido.
   })
   $('explicar').addEventListener('click', () => {
     abrir()

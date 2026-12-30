@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "start": "node server/index.ts"
+    "start": "vite build --logLevel warn && node server/index.ts --abrir"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",

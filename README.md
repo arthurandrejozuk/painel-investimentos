@@ -6,50 +6,49 @@ cada empresa faz.
 
 Tudo roda no seu computador, de graça. A IA é opcional: sem ela, o resto do painel funciona normalmente.
 
-## Instalar
+## Abrir o painel
 
-### 1. Instale o Node.js
+### Windows
 
-Baixe a versão LTS em [nodejs.org](https://nodejs.org). O painel precisa do Node 22.18 ou mais novo.
-Para conferir a sua versão, abra o terminal e digite:
+1. Nesta página, clique em **Code** e depois em **Download ZIP**.
+2. Extraia o arquivo: botão direito, **Extrair tudo**.
+3. Na pasta extraída, clique duas vezes em **Iniciar painel**.
 
-    node --version
+Só isso. Na primeira vez, ele leva alguns minutos para se preparar e precisa de internet; depois, abre em
+segundos. O painel aparece no navegador. Deixe a janela preta aberta enquanto usa e feche-a para desligar.
 
-### 2. Baixe o painel
+Se o Windows mostrar um aviso de segurança, é porque o arquivo veio da internet. Clique em **Mais informações** e
+**Executar assim mesmo**, ou em **Executar**. Se preferir, leia antes o que ele faz em
+[instalador/iniciar.ps1](instalador/iniciar.ps1).
 
-Na página do projeto no GitHub, clique em **Code** e depois em **Download ZIP**. Extraia o arquivo e abra o
-terminal dentro da pasta extraída. No Windows, clique com o botão direito dentro da pasta e escolha
-**Abrir no Terminal**.
+O iniciador não pede senha de administrador. Se faltar o Node.js, ele baixa a versão oficial de nodejs.org para
+dentro da própria pasta. Para desinstalar, apague a pasta.
 
-Se você usa Git, pode clonar o repositório.
+### Mac e Linux
 
-### 3. Abra o painel
+Instale o [Node.js](https://nodejs.org) 22.18 ou mais novo, abra o terminal na pasta do projeto e rode:
 
     npm install
-    npm run dev
-
-O terminal mostra um endereço, normalmente http://localhost:5173. Abra no navegador.
-
-Nas próximas vezes, basta o `npm run dev`. Para desligar, aperte `Ctrl + C` no terminal.
+    npm start
 
 ## Ligar a IA (opcional)
 
-A IA usa o [Ollama](https://ollama.com), um programa gratuito que roda modelos de IA no próprio computador.
-O modelo não vem junto com o projeto porque é grande demais; o Ollama baixa para você.
+A IA usa o [Ollama](https://ollama.com), um programa gratuito que roda modelos no próprio computador. Você escolhe
+o modelo.
 
 1. Instale o Ollama por [ollama.com/download](https://ollama.com/download) e deixe-o aberto.
-2. Baixe **um** dos modelos, conforme o seu computador:
+2. Baixe um modelo pelo terminal. Os dois que testamos:
 
-   | Seu computador | Modelo | Download | Comando |
-   |---|---|---|---|
-   | Placa de vídeo com 16 GB de memória | `gpt-oss:20b` | 13 GB | `ollama pull gpt-oss:20b` |
-   | Placa menor ou sem placa | `qwen3.5:4b` | 3,3 GB | `ollama pull qwen3.5:4b` |
+   | Seu computador | Comando | Download |
+   |---|---|---|
+   | Placa de vídeo com 16 GB de memória | `ollama pull gpt-oss:20b` | 13 GB |
+   | Placa menor ou sem placa | `ollama pull qwen3.5:4b` | 3,3 GB |
 
 3. No painel, clique em **Tirar dúvida**.
 
-O painel encontra o modelo sozinho e, se você tiver os dois, usa o `gpt-oss:20b`. O `qwen3.5:4b` é mais leve,
-mas nos nossos testes errou mais, inclusive trocando números entre empresas. Sem placa de vídeo, as respostas
-podem demorar bastante.
+Qualquer [modelo de conversa do Ollama](https://ollama.com/search) deve funcionar. Se você tiver mais de um, escolha
+na lista **Modelo**, dentro da conversa. Em geral, modelos maiores erram menos, mas pedem mais memória: nos nossos
+testes, o `qwen3.5:4b` chegou a trocar números entre empresas. Sem placa de vídeo, as respostas podem demorar.
 
 São modelos prontos, sem treinamento extra. A cada pergunta, o painel entrega a eles os números da tela, um
 [glossário](server/glossario.ts) e a descrição da empresa. Mesmo assim, **a IA pode errar**.
@@ -62,7 +61,7 @@ do BOVA11, um fundo que acompanha o índice. Com um token gratuito, dá para abr
 1. Crie o token em [brapi.dev](https://brapi.dev).
 2. Na pasta do painel, copie o arquivo `.env.example` e chame a cópia de `.env`.
 3. Cole o token depois de `BRAPI_TOKEN=` e salve.
-4. Desligue o painel com `Ctrl + C` e rode `npm run dev` de novo.
+4. Feche o painel e abra de novo.
 
 O plano gratuito pode não cobrir todos os períodos. O token é pessoal: não compartilhe o arquivo `.env`.
 Ele já está fora do Git.
@@ -71,9 +70,10 @@ Ele já está fora do Git.
 
 | O que aparece | O que fazer |
 |---|---|
-| `npm` não é reconhecido | Instale o Node.js, feche o terminal e abra de novo. |
-| "A IA está desligada" | Abra o Ollama e clique em **Tentar de novo**. |
-| "Baixe um modelo para usar a IA" | Rode um dos comandos `ollama pull` acima. |
+| A janela preta fecha ou mostra "Não deu certo" | Confira a internet e se você extraiu o ZIP antes de abrir. |
+| "Outro programa está usando a porta" | Crie o arquivo `.env`, como acima, com a linha `PORT=4600`. |
+| A conversa pede para instalar ou abrir o Ollama | Abra o Ollama e clique em **Tentar de novo**. |
+| "Ainda sem modelo" | Rode um dos comandos `ollama pull` acima. |
 | A primeira resposta demora | É o modelo sendo carregado. As próximas são mais rápidas. |
 | "Limite de consultas atingido" | Espere um minuto. As fontes gratuitas limitam o número de consultas. |
 | O gráfico pede um token | Veja [Liberar todos os gráficos](#liberar-todos-os-gráficos-opcional). |
@@ -104,10 +104,10 @@ As cotações da bolsa podem ter atraso. O conteúdo é informativo e não é re
 - `server/ia.ts`: conversa com o Ollama. As regras de resposta ficam na função `instrucoes`.
 - `src/`: a tela, em TypeScript, com gráficos da [Lightweight Charts](https://github.com/tradingview/lightweight-charts).
 
-Para gerar e rodar a versão final em http://localhost:3000:
+Para desenvolver, com a tela se atualizando a cada mudança:
 
-    npm run build
-    npm start
+    npm install
+    npm run dev
 
 ## Licença
 
